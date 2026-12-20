@@ -25,12 +25,38 @@ jobs:
           options: username=sugar2456
           path: profile/top-langs.svg
           token: ${{ secrets.GITHUB_TOKEN }}
-      - uses: readme-tools/github-readme-stats-action@v1
-        with:
-          card: stats
-          options: username=sugar2456&show_icons=true
-          path: profile/stats.svg
-          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate public stats from GitHub REST API
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          def api(path):
+              return json.loads(subprocess.check_output(['gh','api',path]))
+          repos = []
+          for page in range(1, 101):
+              batch = api(f'users/sugar2456/repos?type=owner&per_page=100&page={page}')
+              repos.extend(r for r in batch if not r['private'] and not r['fork'])
+              if len(batch) < 100:
+                  break
+          def count(kind):
+              result = api(f'search/issues?q=author:sugar2456+is:public+is:{kind}&per_page=1')
+              if result['incomplete_results']:
+                  raise RuntimeError('Incomplete search')
+              return result['total_count']
+          rows = [('★','Stars earned',sum(r['stargazers_count'] for r in repos)),
+                  ('⑂','Public repos (excl. forks)',len(repos)),
+                  ('↗','Pull requests opened',count('pr')),
+                  ('◉','Issues opened',count('issue'))]
+          svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="340" height="195" viewBox="0 0 340 195" font-family="Segoe UI, Ubuntu, sans-serif">',
+                 '<title>sugar2456’s GitHub Stats</title>',
+                 '<rect x=".5" y=".5" width="339" height="194" rx="5" fill="white" stroke="#d8dee4"/>',
+                 '<text x="24" y="35" font-size="18" font-weight="600" fill="#2f80ed">sugar2456’s GitHub Stats</text>']
+          for i, (icon,label,value) in enumerate(rows):
+              svg.append(f'<g transform="translate(24 {69+i*32})" font-size="14" font-weight="600" fill="#434d58"><text fill="#2879cc">{icon}</text><text x="26">{label}</text><text x="288" text-anchor="end">{value:,}</text></g>')
+          Path('profile/stats.svg').write_text(''.join(svg)+'</svg>')
+          PY
       - name: Validate and publish cards
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -39,7 +65,6 @@ jobs:
           import xml.etree.ElementTree as ET
           for name in ('top-langs', 'stats'):
               root = ET.parse(f'profile/{name}.svg').getroot()
-              print(name, [t.text for t in root.iter() if t.tag.endswith(('text','tspan','title'))][:10])
               if not root.tag.endswith('svg') or 'something went wrong' in ''.join(root.itertext()).lower():
                   raise SystemExit(f'Invalid card: {name}')
           PY
