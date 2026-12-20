@@ -37,8 +37,9 @@ jobs:
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
-          for name in ('stats', 'top-langs'):
+          for name in ('top-langs', 'stats'):
               root = ET.parse(f'profile/{name}.svg').getroot()
+              print(name, [t.text for t in root.iter() if t.tag.endswith(('text','tspan','title'))][:10])
               if not root.tag.endswith('svg') or 'something went wrong' in ''.join(root.itertext()).lower():
                   raise SystemExit(f'Invalid card: {name}')
           PY
